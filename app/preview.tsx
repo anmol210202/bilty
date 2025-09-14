@@ -1,6 +1,6 @@
 import * as Print from "expo-print";
-import { useLocalSearchParams } from "expo-router";
 import * as Sharing from "expo-sharing";
+import { useLocalSearchParams } from "expo-router";
 import { useRef } from "react";
 import { Dimensions, Text, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -8,32 +8,38 @@ import { Button } from "react-native-paper";
 import Animated, {
   useAnimatedStyle,
   useSharedValue,
-  withTiming,
 } from "react-native-reanimated";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { captureRef } from "react-native-view-shot";
 
 const { width } = Dimensions.get("window");
 
-// Shrink long text helper
-const ShrinkText = ({ children }: { children: string }) => (
+// Shrink text helper with fallback
+const ShrinkText = ({ children }: { children?: string }) => (
   <Text
     numberOfLines={1}
     adjustsFontSizeToFit
     minimumFontScale={0.6}
     className="text-[10px] px-1"
   >
-    {children}
+    {children || "--"}
   </Text>
 );
 
 export default function PreviewScreen() {
   const { data } = useLocalSearchParams();
-  const form = JSON.parse(data);
+
+  // Parse safely
+  let form: any = {};
+  try {
+    form = data ? JSON.parse(String(data)) : {};
+  } catch (e) {
+    console.error("❌ Invalid form data:", e);
+  }
 
   const sheetRef = useRef<View>(null);
 
-  // Zoom + pan
+  // Zoom + pan state
   const scale = useSharedValue(1);
   const savedScale = useSharedValue(1);
   const translateX = useSharedValue(0);
@@ -41,6 +47,7 @@ export default function PreviewScreen() {
   const savedX = useSharedValue(0);
   const savedY = useSharedValue(0);
 
+  // Gestures
   const pinch = Gesture.Pinch()
     .onUpdate((e) => {
       scale.value = savedScale.value * e.scale;
@@ -63,19 +70,16 @@ export default function PreviewScreen() {
 
   const animatedStyle = useAnimatedStyle(() => ({
     transform: [
-      { scale: withTiming(scale.value, { duration: 50 }) },
+      { scale: scale.value },
       { translateX: translateX.value },
       { translateY: translateY.value },
     ],
   }));
 
-  // PDF share only (single-page A4, scaled)
+  // PDF generation
   const handleDownload = async () => {
     try {
-      if (!sheetRef.current) {
-        console.error("❌ No ref to capture");
-        return;
-      }
+      if (!sheetRef.current) throw new Error("No ref to capture");
 
       const base64 = await captureRef(sheetRef.current, {
         format: "png",
@@ -84,38 +88,40 @@ export default function PreviewScreen() {
       });
 
       const html = `
-      <html>
-        <head>
-          <style>
-            @page { size: A4; margin: 0; }
-            body { margin: 0; padding: 0; }
-            .page {
-              width: 210mm;
-              height: 297mm;
-              display: flex;
-              align-items: center;
-              justify-content: center;
-              overflow: hidden;
-            }
-            img {
-              max-width: 100%;
-              max-height: 100%;
-              object-fit: contain;
-            }
-          </style>
-        </head>
-        <body>
-          <div class="page">
-            <img src="data:image/png;base64,${base64}" />
-          </div>
-        </body>
-      </html>
-    `;
+        <html>
+          <head>
+            <style>
+              @page { size: A4; margin: 0; }
+              body { margin: 0; padding: 0; }
+              .page {
+                width: 210mm;
+                height: 297mm;
+                display: flex;
+                align-items: center;
+                justify-content: center;
+                overflow: hidden;
+              }
+              img {
+                width: 100%;
+                height: auto;
+                object-fit: contain;
+              }
+            </style>
+          </head>
+          <body>
+            <div class="page">
+              <img src="data:image/png;base64,${base64}" />
+            </div>
+          </body>
+        </html>
+      `;
 
       const { uri: pdfUri } = await Print.printToFileAsync({ html });
 
       if (await Sharing.isAvailableAsync()) {
         await Sharing.shareAsync(pdfUri);
+      } else {
+        console.warn("Sharing not available on this device");
       }
     } catch (e) {
       console.error("❌ PDF generation failed:", e);
@@ -167,7 +173,9 @@ export default function PreviewScreen() {
                   Invoice No. & Date
                 </Text>
                 <ShrinkText>
-                  {form.invoiceNo} / {form.invoiceDate}
+                  {(form.invoiceNo ? form.invoiceNo : "--") +
+                    " / " +
+                    (form.invoiceDate ? form.invoiceDate : "--")}
                 </ShrinkText>
               </View>
               <View className="flex-1 border-r border-black">
@@ -211,7 +219,7 @@ export default function PreviewScreen() {
                 <Text className="text-[9px] px-1 font-bold border-b border-black">
                   Phone No.
                 </Text>
-                <ShrinkText>{form.consignee.phone}</ShrinkText>
+                <ShrinkText>{form.consignee?.phone}</ShrinkText>
               </View>
               <View className="w-[80px]">
                 <Text className="text-[9px] px-1 font-bold border-b border-black">
@@ -226,8 +234,8 @@ export default function PreviewScreen() {
               <Text className="text-[9px] px-1 font-bold border-b border-black">
                 Consignor’s Name & Address
               </Text>
-              <ShrinkText>{form.consigner.name}</ShrinkText>
-              <ShrinkText>{form.consigner.address}</ShrinkText>
+              <ShrinkText>{form.consigner?.name}</ShrinkText>
+              <ShrinkText>{form.consigner?.address}</ShrinkText>
             </View>
 
             {/* Consignee */}
@@ -235,8 +243,8 @@ export default function PreviewScreen() {
               <Text className="text-[9px] px-1 font-bold border-b border-black">
                 Consignee’s Name & Address
               </Text>
-              <ShrinkText>{form.consignee.name}</ShrinkText>
-              <ShrinkText>{form.consignee.address}</ShrinkText>
+              <ShrinkText>{form.consignee?.name}</ShrinkText>
+              <ShrinkText>{form.consignee?.address}</ShrinkText>
             </View>
 
             {/* Date / From / To */}
@@ -278,21 +286,21 @@ export default function PreviewScreen() {
                 </Text>
                 <Text className="w-[50px] text-[9px] font-bold p-1">Rate</Text>
               </View>
-              {form.goods.map((item: any, idx: number) => (
+              {form.goods?.map((item: any, idx: number) => (
                 <View key={idx} className="flex-row border-b border-black">
                   <Text className="w-[70px] text-[9px] p-1 border-r border-black">
-                    {item.packing}
+                    {item.packing || "--"}
                   </Text>
                   <Text className="flex-1 text-[9px] p-1 border-r border-black">
-                    {item.description}
+                    {item.description || "--"}
                   </Text>
                   <Text className="w-[50px] text-[9px] p-1 border-r border-black">
-                    {item.actualWt}
+                    {item.actualWt || "--"}
                   </Text>
                   <Text className="w-[50px] text-[9px] p-1 border-r border-black">
-                    {item.chargedWt}
+                    {item.chargedWt || "--"}
                   </Text>
-                  <Text className="w-[50px] text-[9px] p-1">{item.rate}</Text>
+                  <Text className="w-[50px] text-[9px] p-1">{item.rate || "--"}</Text>
                 </View>
               ))}
             </View>
@@ -300,17 +308,15 @@ export default function PreviewScreen() {
             {/* Charges */}
             <View className="flex-row border-b border-black">
               <View className="flex-1 border-r border-black p-1">
-                <Text className="text-[9px]">Freight: {form.freight}</Text>
-                <Text className="text-[9px]">Labour: {form.labour}</Text>
-                <Text className="text-[9px]">GST: {form.gstCharges}</Text>
-                <Text className="text-[9px]">Bilty: {form.biltyCharges}</Text>
+                <Text className="text-[9px]">Freight: {form.freight || "--"}</Text>
+                <Text className="text-[9px]">Labour: {form.labour || "--"}</Text>
+                <Text className="text-[9px]">GST: {form.gstCharges || "--"}</Text>
+                <Text className="text-[9px]">Bilty: {form.biltyCharges || "--"}</Text>
               </View>
               <View className="w-[120px] p-1">
-                <Text className="text-[9px]">
-                  Grand Total: {form.grandTotal}
-                </Text>
-                <Text className="text-[9px]">Advance: {form.advance}</Text>
-                <Text className="text-[9px]">Balance: {form.balance}</Text>
+                <Text className="text-[9px]">Grand Total: {form.grandTotal || "--"}</Text>
+                <Text className="text-[9px]">Advance: {form.advance || "--"}</Text>
+                <Text className="text-[9px]">Balance: {form.balance || "--"}</Text>
               </View>
             </View>
 

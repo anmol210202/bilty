@@ -1,8 +1,17 @@
 import { useRouter } from "expo-router";
 import { useState } from "react";
-import { ScrollView, View } from "react-native";
+import { ScrollView } from "react-native";
 import { Button, RadioButton, Text, TextInput, Divider, Card } from "react-native-paper";
 import { SafeAreaView } from "react-native-safe-area-context";
+
+// Types for goods + form
+interface Good {
+  description: string;
+  actualWt: string;
+  chargedWt: string;
+  packing?: string;
+  rate?: string;
+}
 
 export default function FormScreen() {
   const router = useRouter();
@@ -37,25 +46,31 @@ export default function FormScreen() {
   const [packages, setPackages] = useState("14");
 
   // --- goods dynamic list (dummy rows)
-  const [goods, setGoods] = useState([
-    { description: "KP-201 CODE: 43266", actualWt: "1500", chargedWt: "1500" },
-    { description: "KP-101 CODE: 11079", actualWt: "1500", chargedWt: "1500" },
-    { description: "MIC-01", actualWt: "500", chargedWt: "500" },
+  const [goods, setGoods] = useState<Good[]>([
+    { description: "KP-201 CODE: 43266", actualWt: "1500", chargedWt: "1500", packing: "PVC Drum", rate: "50" },
+    { description: "KP-101 CODE: 11079", actualWt: "1500", chargedWt: "1500", packing: "PVC Drum", rate: "50" },
+    { description: "MIC-01", actualWt: "500", chargedWt: "500", packing: "PVC Drum", rate: "20" },
   ]);
 
   // --- charges (dummy data)
   const [freight, setFreight] = useState("5250");
   const [biltyCharges, setBiltyCharges] = useState("50");
   const [advance, setAdvance] = useState("5300");
+  const [labour, setLabour] = useState("0");
+  const [gstCharges, setGstCharges] = useState("0");
 
   const grandTotal =
-    (parseFloat(freight) || 0) + (parseFloat(biltyCharges) || 0);
+    (parseFloat(freight) || 0) +
+    (parseFloat(biltyCharges) || 0) +
+    (parseFloat(labour) || 0) +
+    (parseFloat(gstCharges) || 0);
+
   const balance = grandTotal - (parseFloat(advance) || 0);
 
   const addRow = () =>
-    setGoods([...goods, { description: "", actualWt: "", chargedWt: "" }]);
+    setGoods([...goods, { description: "", actualWt: "", chargedWt: "", packing: "", rate: "" }]);
 
-  const updateRow = (index, field, value) => {
+  const updateRow = (index: number, field: keyof Good, value: string) => {
     const newGoods = [...goods];
     newGoods[index][field] = value;
     setGoods(newGoods);
@@ -87,6 +102,8 @@ export default function FormScreen() {
       goods,
       freight,
       biltyCharges,
+      labour,
+      gstCharges,
       grandTotal,
       advance,
       balance,
@@ -147,8 +164,10 @@ export default function FormScreen() {
           <Card key={index} style={{ marginBottom: 10, padding: 8 }}>
             <Text variant="titleSmall">Item {index + 1}</Text>
             <TextInput mode="outlined" label="Description" value={item.description} onChangeText={(t) => updateRow(index, "description", t)} style={{ marginBottom: 5 }} />
+            <TextInput mode="outlined" label="Packing" value={item.packing} onChangeText={(t) => updateRow(index, "packing", t)} style={{ marginBottom: 5 }} />
             <TextInput mode="outlined" label="Actual Wt" value={item.actualWt} onChangeText={(t) => updateRow(index, "actualWt", t)} keyboardType="numeric" style={{ marginBottom: 5 }} />
             <TextInput mode="outlined" label="Charged Wt" value={item.chargedWt} onChangeText={(t) => updateRow(index, "chargedWt", t)} keyboardType="numeric" style={{ marginBottom: 5 }} />
+            <TextInput mode="outlined" label="Rate" value={item.rate} onChangeText={(t) => updateRow(index, "rate", t)} keyboardType="numeric" style={{ marginBottom: 5 }} />
           </Card>
         ))}
         <Button mode="outlined" onPress={addRow}>+ Add Item</Button>
@@ -158,6 +177,8 @@ export default function FormScreen() {
         <Text variant="titleMedium">Charges</Text>
         <TextInput mode="outlined" label="Freight" value={freight} onChangeText={setFreight} keyboardType="numeric" style={{ marginBottom: 10 }} />
         <TextInput mode="outlined" label="Bilty Charges" value={biltyCharges} onChangeText={setBiltyCharges} keyboardType="numeric" style={{ marginBottom: 10 }} />
+        <TextInput mode="outlined" label="Labour" value={labour} onChangeText={setLabour} keyboardType="numeric" style={{ marginBottom: 10 }} />
+        <TextInput mode="outlined" label="GST Charges" value={gstCharges} onChangeText={setGstCharges} keyboardType="numeric" style={{ marginBottom: 10 }} />
         <TextInput mode="outlined" label="Advance" value={advance} onChangeText={setAdvance} keyboardType="numeric" style={{ marginBottom: 10 }} />
         <TextInput mode="outlined" label="Grand Total" value={grandTotal.toString()} editable={false} style={{ marginBottom: 10 }} />
         <TextInput mode="outlined" label="Balance" value={balance.toString()} editable={false} style={{ marginBottom: 10 }} />
